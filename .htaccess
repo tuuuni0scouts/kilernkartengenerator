@@ -1,0 +1,38 @@
+# Kilernkarten Generator – Apache-Konfiguration
+
+# PHP-Einstellungen (falls erlaubt)
+<IfModule mod_php.c>
+  php_value upload_max_filesize 20M
+  php_value post_max_size       22M
+  php_value memory_limit        256M
+  php_value max_execution_time  120
+</IfModule>
+
+# Sicherheit: Uploads-Ordner schützen (kein PHP-Ausführen)
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # PHP-Ausführung in uploads/ verbieten
+  RewriteRule ^uploads/.*\.php$ - [F,L]
+</IfModule>
+
+# Konfigurationsdateien schützen
+<FilesMatch "(config\.local\.php|schema\.sql|composer\.(json|lock))$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order deny,allow
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+# Sicherheits-Header
+<IfModule mod_headers.c>
+  Header set X-Content-Type-Options "nosniff"
+  Header set X-Frame-Options "SAMEORIGIN"
+  Header set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+
+# Charset
+AddDefaultCharset UTF-8

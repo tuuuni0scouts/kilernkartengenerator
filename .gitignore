@@ -1,0 +1,8 @@
+config.local.php
+uploads/*.pdf
+uploads/*.txt
+uploads/*.md
+uploads/*.csv
+vendor/
+.env
+*.log

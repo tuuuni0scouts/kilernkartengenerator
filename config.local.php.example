@@ -1,0 +1,15 @@
+<?php
+// ================================================================
+// Lokale Konfiguration – KOPIERE diese Datei zu config.local.php
+// config.local.php ist in .gitignore und wird NICHT versioniert.
+// ================================================================
+
+// ---- Datenbankverbindung ----------------------------------------
+define('DB_HOST', 'localhost');
+define('DB_PORT', 3306);
+define('DB_NAME', 'kilernkarten');
+define('DB_USER', 'kilernkarten');
+define('DB_PASS', 'DEIN_SICHERES_PASSWORT_HIER');
+
+// ---- Optional: Standard-Provider vorgeben ----------------------
+// define('DEFAULT_AI_PROVIDER', 'mistral');
