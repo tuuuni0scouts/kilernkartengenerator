@@ -22,6 +22,7 @@ class AiClient {
         'openai'   => ['url' => 'https://api.openai.com/v1',         'type' => 'openai'],
         'mistral'  => ['url' => 'https://api.mistral.ai/v1',         'type' => 'openai'],
         'claude'   => ['url' => 'https://api.anthropic.com/v1',      'type' => 'anthropic'],
+        'groq'     => ['url' => 'https://api.groq.com/openai/v1',    'type' => 'openai'],
         'ollama'   => ['url' => 'http://localhost:11434/v1',          'type' => 'openai'],
         'custom'   => ['url' => '',                                   'type' => 'openai'],
     ];
@@ -44,6 +45,7 @@ class AiClient {
                 'mistral' => DEFAULT_MODEL_MISTRAL,
                 'claude'  => DEFAULT_MODEL_CLAUDE,
                 'ollama'  => DEFAULT_MODEL_OLLAMA,
+                'groq'    => 'llama-3.3-70b-versatile',
                 default   => 'gpt-3.5-turbo',
             };
         }

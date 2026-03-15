@@ -1,11 +1,10 @@
 <?php
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/includes/db.php';
+require_login();
 
-$dbOk = false;
-if (defined('DB_NAME') && !empty(DB_NAME)) {
-    require_once __DIR__ . '/includes/db.php';
-    $dbOk = db_available();
-}
+$user = ['display_name' => $_SESSION['display_name'] ?? 'User', 'is_admin' => is_admin()];
+$aiCfg = get_ai_config();
 ?>
 <!DOCTYPE html>
 <html lang="de">
@@ -13,12 +12,10 @@ if (defined('DB_NAME') && !empty(DB_NAME)) {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title><?= APP_NAME ?></title>
-
-  <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
 
-  <!-- PDF.js (client-seitige PDF-Extraktion) -->
+  <!-- PDF.js -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script>
     if (typeof pdfjsLib !== 'undefined') {
@@ -31,38 +28,56 @@ if (defined('DB_NAME') && !empty(DB_NAME)) {
 </head>
 <body>
 
+<!-- Animated Background -->
+<div class="bg-canvas">
+  <div class="grid-overlay"></div>
+  <div class="bg-orb bg-orb-1"></div>
+  <div class="bg-orb bg-orb-2"></div>
+</div>
+
 <div class="app-wrapper">
 
-  <!-- ===== Header ===== -->
-  <header class="app-header">
-    <h1>🎓 Kilernkarten Generator</h1>
-    <p>Lade deine Notizen hoch – die KI erstellt Anki- oder Quizlet-Kartensets daraus.</p>
-  </header>
+  <!-- Topbar -->
+  <nav class="topbar">
+    <span class="topbar-brand">🎓 <?= APP_NAME ?></span>
+    <div class="topbar-user">
+      <div class="avatar"><?= strtoupper(substr($user['display_name'], 0, 1)) ?></div>
+      <span><?= htmlspecialchars($user['display_name']) ?></span>
+      <?php if ($user['is_admin']): ?>
+        <a href="admin.php" class="btn btn-outline btn-sm">⚙️ Admin</a>
+      <?php endif; ?>
+      <button class="btn btn-ghost btn-sm" onclick="logout()" title="Abmelden">↩</button>
+    </div>
+  </nav>
 
-  <!-- ===== Main Grid ===== -->
+  <!-- Hero -->
+  <div class="app-header">
+    <h1>Lernkarten generieren</h1>
+    <p>PDFs und Notizen hochladen – KI erstellt Anki- oder Quizlet-Sets aus deinen Quellen.</p>
+  </div>
+
   <div class="grid-2">
 
-    <!-- ===== Linke Spalte: Upload + Einstellungen ===== -->
+    <!-- ===== Linke Spalte ===== -->
     <div>
 
       <!-- Datei-Upload -->
       <div class="panel">
-        <div class="panel-title"><span class="icon">📂</span> Dateien hochladen</div>
-
+        <div class="panel-title">📂 Dateien hochladen</div>
         <div id="drop-zone">
-          <div class="dz-icon">📥</div>
-          <p>Dateien hierhin ziehen oder <strong>klicken zum Auswählen</strong></p>
-          <p class="mt-1" style="font-size:.8rem">PDF, Markdown (.md), Textdateien (.txt) · max. 20 MB pro Datei</p>
-          <input type="file" id="file-input" multiple accept=".pdf,.md,.markdown,.txt,text/plain,text/markdown,application/pdf">
+          <span class="dz-icon">📥</span>
+          <p>Dateien hierhin ziehen oder <strong>klicken</strong></p>
+          <p class="mt-1" style="font-size:.78rem">PDF · Markdown (.md) · Textdateien (.txt)</p>
+          <input type="file" id="file-input" multiple
+                 accept=".pdf,.md,.markdown,.txt,text/plain,text/markdown,application/pdf">
         </div>
-
         <ul id="file-list"></ul>
         <div id="char-counter" class="mt-1">0 / 60.000 Zeichen</div>
       </div>
 
-      <!-- Ausgabe-Modus -->
+      <!-- Ausgabe-Format -->
       <div class="panel">
-        <div class="panel-title"><span class="icon">🃏</span> Ausgabe-Format</div>
+        <div class="panel-title">🃏 Ausgabe-Format</div>
 
         <div class="mode-toggle">
           <button class="mode-btn active" data-mode="anki">
@@ -73,70 +88,42 @@ if (defined('DB_NAME') && !empty(DB_NAME)) {
           </button>
         </div>
 
-        <div class="form-group">
-          <label for="set-title-input">Set-Titel (optional)</label>
-          <input type="text" id="set-title-input" placeholder="z.B. Biochemie Kapitel 4">
-        </div>
-
         <div class="form-row">
           <div class="form-group">
-            <label for="language-select">Sprache</label>
+            <label>Set-Titel</label>
+            <input type="text" id="set-title-input" placeholder="z.B. Biochemie Kap. 4">
+          </div>
+          <div class="form-group">
+            <label>Sprache</label>
             <select id="language-select">
-              <option value="auto">Automatisch (wie Quelltext)</option>
+              <option value="auto">Wie Quelltext</option>
               <option value="de">Deutsch</option>
               <option value="en">Englisch</option>
             </select>
           </div>
-          <div class="form-group">
-            <label for="card-count-input">Anzahl Karten</label>
-            <input type="number" id="card-count-input" min="0" max="100" value="0" placeholder="0 = auto">
-          </div>
-        </div>
-      </div>
-
-      <!-- KI-Konfiguration -->
-      <div class="panel">
-        <div class="panel-title">
-          <span class="icon">🤖</span> KI-Konfiguration
-          <button class="collapsible-btn" data-target="ai-advanced" style="margin-left:auto">
-            Erweitert <span class="arrow">▼</span>
-          </button>
         </div>
 
         <div class="form-group">
-          <label for="provider-select">KI-Anbieter</label>
-          <select id="provider-select">
-            <option value="mistral">Mistral AI (inkl. Free Tier)</option>
-            <option value="openai">OpenAI (GPT)</option>
-            <option value="claude">Anthropic Claude</option>
-            <option value="ollama">Ollama (lokal)</option>
-            <option value="custom">Custom (OpenAI-kompatibel)</option>
-          </select>
-        </div>
-
-        <div class="form-group" id="api-key-group">
-          <label for="api-key-input">API-Key</label>
-          <input type="password" id="api-key-input" placeholder="sk-..." autocomplete="off">
-          <small class="text-muted" style="font-size:.78rem;margin-top:.3rem;display:block">
-            🔒 Wird nur lokal im Browser verwendet. Nicht gespeichert.
-            <a href="https://console.mistral.ai/" target="_blank" style="color:var(--primary)">Mistral Free Key holen →</a>
-          </small>
-        </div>
-
-        <div class="collapsible-content" id="ai-advanced">
-          <div class="form-group">
-            <label for="model-input">Modell</label>
-            <input type="text" id="model-input" placeholder="z.B. mistral-small-latest">
-          </div>
-
-          <div class="form-group" id="base-url-group" style="display:none">
-            <label for="base-url-input">Base URL</label>
-            <input type="text" id="base-url-input" placeholder="http://localhost:11434/v1">
-          </div>
+          <label>Anzahl Karten <span class="text-muted" style="text-transform:none;font-weight:400">(0 = automatisch)</span></label>
+          <input type="number" id="card-count-input" min="0" max="100" value="0">
         </div>
       </div>
 
-      <!-- Generieren-Button -->
+      <!-- KI-Info (readonly für normale User) -->
+      <div class="panel" style="padding:1rem 1.25rem">
+        <div style="display:flex;align-items:center;gap:.6rem;font-size:.85rem;color:var(--text-muted)">
+          <span style="font-size:1.1rem">🤖</span>
+          <span>
+            KI: <strong style="color:var(--text)"><?= htmlspecialchars($aiCfg['provider']) ?></strong>
+            / <strong style="color:var(--text)"><?= htmlspecialchars($aiCfg['model']) ?></strong>
+          </span>
+          <?php if ($user['is_admin']): ?>
+            <a href="admin.php" class="text-sm" style="color:var(--primary);margin-left:auto">Ändern →</a>
+          <?php endif; ?>
+        </div>
+      </div>
+
+      <!-- Generieren -->
       <button id="generate-btn" class="btn btn-primary">
         ✨ Karten generieren
       </button>
@@ -146,13 +133,13 @@ if (defined('DB_NAME') && !empty(DB_NAME)) {
 
     </div><!-- /linke Spalte -->
 
-    <!-- ===== Rechte Spalte: Ergebnis + Verlauf ===== -->
+    <!-- ===== Rechte Spalte ===== -->
     <div>
 
       <!-- Ergebnis -->
       <div class="panel" id="result-section">
         <div class="result-header">
-          <div class="panel-title" style="margin-bottom:0"><span class="icon">✅</span> Generierte Karten</div>
+          <div class="panel-title" style="margin-bottom:0">✅ Generierte Karten</div>
           <div class="result-meta">
             <span class="badge" id="result-count">0 Karten</span>
             <span class="badge green" id="result-mode">Anki</span>
@@ -160,87 +147,67 @@ if (defined('DB_NAME') && !empty(DB_NAME)) {
           </div>
         </div>
 
-        <!-- Anki Vorschau -->
+        <!-- Anki-Vorschau -->
         <div id="anki-cards-view">
           <div id="cards-container"></div>
         </div>
 
-        <!-- Quizlet Tabellen-Vorschau -->
-        <div id="quizlet-table-view" style="display:none; overflow-x:auto; max-height:500px; overflow-y:auto">
+        <!-- Quizlet-Tabellenvorschau -->
+        <div id="quizlet-table-view" style="display:none">
           <table id="quizlet-table"></table>
         </div>
 
-        <!-- Download-Buttons -->
         <hr>
+
+        <!-- Download-Buttons -->
         <div class="btn-group">
-          <button id="download-anki-btn" class="btn btn-primary btn-sm">
-            ⬇️ Anki importieren (.txt)
-          </button>
-          <button id="download-quizlet-btn" class="btn btn-outline btn-sm">
-            ⬇️ Quizlet-Datei (.txt)
-          </button>
-          <button id="download-csv-btn" class="btn btn-outline btn-sm">
-            ⬇️ CSV
-          </button>
-          <button id="copy-quizlet-btn" class="btn btn-outline btn-sm">
-            📋 In Zwischenablage (Quizlet)
-          </button>
+          <button id="download-anki-btn" class="btn btn-primary btn-sm">⬇️ Anki (.txt)</button>
+          <button id="download-quizlet-btn" class="btn btn-outline btn-sm">⬇️ Quizlet (.txt)</button>
+          <button id="download-csv-btn" class="btn btn-outline btn-sm">⬇️ CSV</button>
+          <button id="copy-quizlet-btn" class="btn btn-outline btn-sm">📋 Kopieren</button>
         </div>
 
-        <!-- Anleitung -->
+        <!-- Import-Anleitung -->
         <div class="mt-2">
           <button class="collapsible-btn" data-target="import-help">
             ℹ️ Import-Anleitung <span class="arrow">▼</span>
           </button>
           <div class="collapsible-content" id="import-help">
-            <div style="font-size:.85rem;color:var(--text-muted);margin-top:.75rem;line-height:1.8">
+            <div class="text-sm text-muted mt-1" style="line-height:1.9">
               <strong style="color:var(--text)">🗂️ Anki:</strong><br>
-              1. Datei herunterladen (.txt)<br>
-              2. Anki öffnen → <em>Datei > Importieren</em><br>
-              3. Trennzeichen: Tabulator, Felder: Vorderseite / Rückseite<br><br>
-
+              Anki öffnen → Datei → Importieren → Trennzeichen: Tab<br><br>
               <strong style="color:var(--text)">📋 Quizlet:</strong><br>
-              1. Quizlet öffnen → Neues Lernset<br>
-              2. Unten links: <em>Importieren</em><br>
-              3. Datei einfügen oder direkt aus Zwischenablage einfügen<br>
-              4. Trennzeichen: Tab (zwischen Begriff/Def.), Zeilenumbruch (zwischen Karten)
+              Set erstellen → Importieren → Tab zwischen Begriff/Def., Zeilenumbruch zwischen Karten
             </div>
           </div>
         </div>
       </div>
 
       <!-- Verlauf -->
-      <?php if ($dbOk): ?>
-      <div class="panel">
-        <div class="panel-title"><span class="icon">🕘</span> Meine gespeicherten Sets</div>
+      <div class="panel" id="history-panel">
+        <div class="panel-title">🕘 Meine Sets</div>
         <div id="history-list">
-          <p class="text-muted" style="font-size:.85rem">Wird geladen…</p>
+          <p class="text-muted text-sm">Wird geladen…</p>
         </div>
       </div>
-      <?php else: ?>
-      <div class="panel">
-        <div class="panel-title"><span class="icon">🕘</span> Verlauf</div>
-        <p class="text-muted" style="font-size:.85rem">
-          Verlauf nicht verfügbar (Datenbankverbindung nicht konfiguriert).<br>
-          Richte MariaDB ein und passe <code>config.local.php</code> an.
-        </p>
-      </div>
-      <?php endif; ?>
 
     </div><!-- /rechte Spalte -->
 
-  </div><!-- /grid-2 -->
+  </div>
 
-  <!-- Footer -->
-  <footer style="text-align:center;color:var(--text-muted);font-size:.78rem;margin-top:2rem;padding-top:1.5rem;border-top:1px solid var(--border)">
-    <?= APP_NAME ?> v<?= APP_VERSION ?> · Unterstützt Mistral AI, OpenAI, Claude, Ollama und jede OpenAI-kompatible API
+  <footer style="text-align:center;color:var(--text-muted);font-size:.75rem;margin-top:2rem;padding-top:1.25rem;border-top:1px solid var(--glass-border)">
+    <?= APP_NAME ?> v<?= APP_VERSION ?> · <?= htmlspecialchars($aiCfg['provider']) ?>
   </footer>
 
 </div><!-- /app-wrapper -->
 
-<!-- Toast Container -->
 <div id="toast-container"></div>
 
+<script>
+// AI-Config aus PHP (kein API-Key!)
+window.AI_PROVIDER = <?= json_encode($aiCfg['provider']) ?>;
+window.AI_MODEL    = <?= json_encode($aiCfg['model']) ?>;
+</script>
 <script src="assets/js/app.js"></script>
 </body>
 </html>
